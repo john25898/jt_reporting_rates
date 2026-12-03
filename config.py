@@ -30,9 +30,12 @@ def env(key, default=None):
 
 
 # ---- KHIS (Kenya HIS) credentials --------------------------------------
+# Never hard-code credentials here: this file is published in a public repo.
+# Supply them via the environment (Render dashboard) or the git-ignored .env.
 KHIS_BASE = env("KHIS_BASE_URL", "https://hiskenya.dha.go.ke/api").rstrip("/")
-KHIS_USER = env("KHIS_USERNAME", "Tom Hastings")
-KHIS_PASS = env("KHIS_PASSWORD", "N3sh!8112")
+KHIS_USER = env("KHIS_USERNAME", "")
+KHIS_PASS = env("KHIS_PASSWORD", "")
+KHIS_CONFIGURED = bool(KHIS_USER and KHIS_PASS)
 
 # ---- App server ----------------------------------------------------------
 HOST = env("JT_HOST", "0.0.0.0")
@@ -243,6 +246,10 @@ COMMODITY_TRACERS = [
      "label": "DBS filter papers (bundles)"},
     {"group": "LAB", "form": "moh643", "id": "VUWQsiqJkBe",
      "label": "PPT — pcs"},
+    {"group": "LAB", "form": "moh643", "id": "gqT3Tr0wF3D",
+     "label": "PIMA test"},
+    {"group": "LAB", "form": "moh643", "id": "Gblq3m8YPF5",
+     "label": "CD4 RDT test"},
 ]
 
 # {(form, de_id): tracer dict} and {form: {coc_id: column_key}}
