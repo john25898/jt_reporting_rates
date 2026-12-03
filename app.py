@@ -48,6 +48,11 @@ def _load_hierarchy(scope=None):
             "facility_lookup": {},  # facility_id -> row
             "subcounty_by_county": {}, "ward_by_subcounty": {}, "facility_by_ward": {},
             "county_of_facility": {}, "subcounty_of_facility": {}, "ward_of_facility": {},
+            # Direct membership maps. A ward id can legitimately be shared by two
+            # sub-counties (e.g. Embu / Ruguru-ngandori Ward), so scope filters must
+            # use real row membership instead of walking the nested dicts.
+            "facility_ids_by_county": {}, "facility_ids_by_subcounty": {},
+            "facility_ids_by_ward": {},
         }
         seen = set()
         for _, r in df.iterrows():
@@ -72,10 +77,19 @@ def _load_hierarchy(scope=None):
             if wid not in h["ward_by_subcounty"][sid]:
                 h["wards"].append({"id": wid, "name": r["ward_name"], "subcounty_id": sid})
                 h["ward_by_subcounty"][sid][wid] = {"id": wid, "name": r["ward_name"]}
-                h["facility_by_ward"][wid] = {}
+                # setdefault: the same ward id may belong to another sub-county, so
+                # do NOT reset the facility bucket (it would drop earlier facilities).
+                h["facility_by_ward"].setdefault(wid, {})
             if fid not in h["facility_by_ward"][wid]:
                 h["facilities"].append({"id": fid, "name": r["facility_name"], "ward_id": wid})
                 h["facility_by_ward"][wid][fid] = {"id": fid, "name": r["facility_name"]}
+            # membership maps (order-preserving, de-duplicated)
+            for bucket, key in (("facility_ids_by_county", cid),
+                                ("facility_ids_by_subcounty", sid),
+                                ("facility_ids_by_ward", wid)):
+                ids = h[bucket].setdefault(key, [])
+                if fid not in ids:
+                    ids.append(fid)
             h["facility_lookup"][fid] = row
             h["county_of_facility"][fid] = cid
             h["subcounty_of_facility"][fid] = sid
@@ -97,17 +111,14 @@ def _facilities_in_scope(scope, county_id, subcounty_id, ward_id, facility_id):
     if facility_id:
         rows = [h["facility_lookup"].get(facility_id)]
         return [r for r in rows if r]
+    # Membership maps (not nested-dict walks): a ward id can be shared by two
+    # sub-counties, so walking wards would double-count or drop facilities.
     if ward_id:
-        fids = list(h["facility_by_ward"].get(ward_id, {}).keys())
+        fids = h["facility_ids_by_ward"].get(ward_id, [])
     elif subcounty_id:
-        fids = []
-        for wid, facs in h["ward_by_subcounty"].get(subcounty_id, {}).items():
-            fids += list(h["facility_by_ward"].get(wid, {}).keys())
+        fids = h["facility_ids_by_subcounty"].get(subcounty_id, [])
     elif county_id:
-        fids = []
-        for sid in h["subcounty_by_county"].get(county_id, {}):
-            for wid in h["ward_by_subcounty"].get(sid, {}):
-                fids += list(h["facility_by_ward"].get(wid, {}).keys())
+        fids = h["facility_ids_by_county"].get(county_id, [])
     else:
         fids = list(h["facility_lookup"].keys())
     return [h["facility_lookup"][fid] for fid in fids if fid in h["facility_lookup"]]
